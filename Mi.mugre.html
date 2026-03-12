@@ -1,0 +1,227 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <title>Un Salto por Amor</title>
+    <style>
+        body { 
+            text-align: center; 
+            font-family: 'Courier New', Courier, monospace; /* Un toque retro/lindo */
+            overflow: hidden; 
+            background-color: #fce4ec; /* Fondo rosa muy pálido */
+            margin: 0;
+            padding: 20px;
+        }
+        #gameCanvas { 
+            background-color: white; 
+            border-bottom: 4px solid #333; 
+            border-radius: 10px;
+            box-shadow: 0 4px 8px rgba(0,0,0,0.1);
+            display: block; 
+            margin: 20px auto; 
+        }
+        .mensaje { 
+            font-size: 28px; 
+            font-weight: bold; 
+            margin-top: 20px; 
+            min-height: 40px; /* Para que no salte el texto */
+        }
+        .instrucciones { 
+            color: #555; 
+            font-size: 18px;
+        }
+        .corazon {
+            color: #e91e63;
+        }
+    </style>
+</head>
+<body>
+
+    <h1>Un Salto por Amor <span class="corazon">❤</span></h1>
+    <p class="instrucciones">Presiona <b>Espacio</b> o <b>Toca</b> para saltar los obstáculos</p>
+    <canvas id="gameCanvas" width="600" height="200"></canvas>
+    <div id="resultado" class="mensaje"></div>
+
+    <script>
+        const canvas = document.getElementById("gameCanvas");
+        const ctx = canvas.getContext("2d");
+        const mensajeDiv = document.getElementById("resultado");
+
+        // --- Configuración de Personajes ---
+        // Muñeco Azul
+        let azul = { 
+            x: 50, y: 140, 
+            w: 30, h: 50, // Más alto que ancho para parecer un muñeco
+            saltando: false, vY: 0,
+            color: "#3498db"
+        };
+
+        // Muñeca Rosa (aparece al ganar)
+        let rosa = { 
+            x: 520, y: 140, 
+            w: 30, h: 50,
+            color: "#ff85a2",
+            visible: false
+        };
+
+        // Obstáculo (Rojo)
+        let obstaculo = { x: 600, y: 150, w: 30, h: 40, velocidad: 5 };
+
+        // --- Estado del Juego ---
+        let puntos = 0;
+        let juegoActivo = true;
+        let modoVictoria = false; // Estado especial para el final
+        const metaParaGanar = 10; // Ganas al esquivar 10 obstáculos
+
+        // Función para dibujar los muñecos sencillos
+        function dibujarMuneco(muneco,ctx) {
+            // Cuerpo (rectángulo principal)
+            ctx.fillStyle = muneco.color;
+            ctx.fillRect(muneco.x, muneco.y, muneco.w, muneco.h);
+            
+            // Cabeza (un círculo pequeño encima)
+            ctx.beginPath();
+            ctx.arc(muneco.x + muneco.w/2, muneco.y - 10, 10, 0, Math.PI * 2);
+            ctx.fillStyle = muneco.color;
+            ctx.fill();
+            ctx.closePath();
+        }
+
+        function dibujar() {
+            if (!juegoActivo && !modoVictoria) return; // Si perdió y no está en modo victoria
+
+            // Limpiar pantalla
+            ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+            // --- Lógica del Personaje Azul (Física y Salto) ---
+            azul.vY += 1.2; // Fuerza de gravedad
+            azul.y += azul.vY;
+            
+            // Límite del suelo
+            if (azul.y >= 140) {
+                azul.y = 140;
+                azul.saltando = false;
+                azul.vY = 0;
+            }
+
+            // --- Lógica Normal de Juego ---
+            if (juegoActivo && !modoVictoria) {
+                // Mover y Dibujar Obstáculo
+                obstaculo.x -= obstaculo.velocidad;
+                if (obstaculo.x < -obstaculo.w) {
+                    obstaculo.x = 600;
+                    puntos++;
+                    obstaculo.velocidad += 0.2; // Aumenta dificultad
+                }
+                
+                // Dibujar Obstáculo (Rojo)
+                ctx.fillStyle = "#e74c3c";
+                ctx.fillRect(obstaculo.x, obstaculo.y, obstaculo.w, obstaculo.h);
+
+                // Colisiones
+                if (azul.x < obstaculo.x + obstaculo.w &&
+                    azul.x + azul.w > obstaculo.x &&
+                    azul.y < obstaculo.y + obstaculo.h &&
+                    azul.y + azul.h > obstaculo.y) {
+                    perder();
+                }
+
+                // Lógica de ganar
+                if (puntos >= metaParaGanar) {
+                    iniciarVictoria();
+                }
+
+                // Dibujar Marcador
+                ctx.fillStyle = "black";
+                ctx.font = "16px Courier New";
+                ctx.fillText("Pasos hacia ti: " + puntos + " / " + metaParaGanar, 10, 20);
+            }
+
+            // --- Lógica de Modo Victoria (El reencuentro) ---
+            if (modoVictoria) {
+                // Hacer visible a la muñeca rosa
+                rosa.visible = true;
+                
+                // Mover el muñeco azul hacia la rosa lentamente si no ha llegado
+                if (azul.x < rosa.x - azul.w - 10) {
+                    azul.x += 2; 
+                } else if (!juegoActivo) {
+                    // Solo mostrar el mensaje final cuando azul llega
+                    ganarFinal();
+                }
+            }
+
+            // --- Dibujar Personajes ---
+            if (rosa.visible) dibujarMuneco(rosa, ctx);
+            dibujarMuneco(azul, ctx);
+
+            requestAnimationFrame(dibujar);
+        }
+
+        function saltar() {
+            // Solo saltar si el juego está activo y no ha ganado todavía
+            if (!azul.saltando && juegoActivo && !modoVictoria) {
+                azul.vY = -18; // Impulso de salto
+                azul.saltando = true;
+            } else if (!juegoActivo && !modoVictoria) {
+                reiniciar();
+            }
+        }
+
+        // --- Funciones de Estado del Juego ---
+
+        function perder() {
+            juegoActivo = false;
+            modoVictoria = false;
+            mensajeDiv.style.color = "#e67e22"; // Naranja
+            mensajeDiv.innerHTML = "Sigue intentando mi amor ❤️<br><span style='font-size:16px; color:#555;'>Presiona para reiniciar</span>";
+        }
+
+        function iniciarVictoria() {
+            juegoActivo = false; // Detener obstáculos y marcador
+            modoVictoria = true; // Activar escena final
+            obstaculo.x = -100; // Sacar el obstáculo de la pantalla
+            mensajeDiv.innerHTML = ""; // Limpiar mensajes temporales
+        }
+
+        function ganarFinal() {
+            // Este mensaje sale cuando los muñecos se tocan
+            juegoActivo = false;
+            mensajeDiv.style.color = "#e91e63"; // Rosa intenso
+            mensajeDiv.innerHTML = "¡TE AMO MUGRE! 😍✨<br><span style='font-size:16px; color:#555;'>Presiona para jugar de nuevo</span>";
+        }
+
+        function reiniciar() {
+            puntos = 0;
+            azul.x = 50;
+            azul.y = 140;
+            obstaculo.x = 600;
+            obstaculo.velocidad = 5;
+            rosa.visible = false;
+            modoVictoria = false;
+            juegoActivo = true;
+            mensajeDiv.innerHTML = "";
+            dibujar();
+        }
+
+        // --- Eventos ---
+        // Soporte para teclado (Espacio)
+        window.addEventListener("keydown", (e) => { 
+            if (e.code === "Space") {
+                e.preventDefault(); // Evitar que la página baje
+                saltar(); 
+            }
+        });
+        
+        // Soporte para pantallas táctiles y clics de ratón
+        canvas.addEventListener("touchstart", (e) => {
+            e.preventDefault();
+            saltar();
+        });
+        canvas.addEventListener("mousedown", saltar);
+        
+        // Iniciar el bucle del juego
+        dibujar();
+    </script>
+</body>
+</html>
